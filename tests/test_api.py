@@ -30,9 +30,16 @@ def test_extract_returns_structured_result_and_request_id()->None:
         json={"test": "这是一个关于python和FastAPI的示列文档"}                        )
 
     assert response.status_code == 200
-    assert response.json()["title"] == "示例标题"
+    assert response.json()["title"].endswith("...")
     assert "summary" in response.json()
     assert "keywords" in response.json()
+    assert response.json()["language"] == "zh"
+    assert response.json()["doc_type"] == "technical"
+    assert response.json()["char_count"] > 0
+    assert "entities" in response.json()
+    assert "confidence" in response.json()
+    assert response.json()["source"] == "rule_based"
+    assert "explanation" in response.json()
     assert_request_id_header(response)
 
 def test_extract_returns_structured_result_and_request_id() -> None:
@@ -42,9 +49,16 @@ def test_extract_returns_structured_result_and_request_id() -> None:
     )
 
     assert response.status_code == 200
-    assert response.json()["title"] == "示例标题"
+    assert response.json()["title"].endswith("...")
     assert "summary" in response.json()
     assert "keywords" in response.json()
+    assert response.json()["language"] == "zh"
+    assert response.json()["doc_type"] == "technical"
+    assert response.json()["char_count"] > 0
+    assert "entities" in response.json()
+    assert "confidence" in response.json()
+    assert response.json()["source"] == "rule_based"
+    assert "explanation" in response.json()
     assert_request_id_header(response)
 
 

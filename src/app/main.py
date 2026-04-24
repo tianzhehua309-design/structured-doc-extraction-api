@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from src.app.errors import AppError
 from src.app.logger import get_logger
+from src.app.services.extractor import extract_structured_info
 from src.app.schemas import (
     ErrorResponse,
     ExtractRequest,
@@ -23,21 +24,6 @@ app = FastAPI(
 def get_request_id(request:Request)->str:
     return getattr(request.state,"request_id","unknown")
 
-def extract_structured_info(text:str)->ErrorResponse:
-    cleaned_text = text.strip()
-
-    if not cleaned_text:
-        raise AppError(
-            code='EMPTY_TEXT',
-            message='text 不能为空',
-            retryable=False,
-        )
-
-    return ExtractResponse(
-        title="示例标题",
-        summary=f"这是对输入文本的摘要：{cleaned_text[:20]}",
-        keywords=["关键词1", "关键词2"],
-    )
 #@app.middleware("http")
 #它会在每个请求进入路由前先执行一次：
 #生成一个request_id
