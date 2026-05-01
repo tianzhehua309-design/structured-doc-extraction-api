@@ -6,12 +6,19 @@ from fastapi.responses import JSONResponse
 from src.app.errors import AppError
 from src.app.logger import get_logger
 from src.app.services.extractor import extract_structured_info
+from src.app.services.validator import validate_extraction_result
+from src.app.services.summarizer import summary_extract_result
+from src.app.services.llm_extractor import extract_with_mock_llm
 from src.app.schemas import (
-    ErrorResponse,
     ExtractRequest,
+    ErrorResponse,
+    ValidateRequest,
+    ValidateResponse,
     ExtractResponse,
     HealthResponse,
     VersionResponse,
+    SummaryRequest,
+    SummaryResponse,
 )
 
 logger = get_logger(__name__)
@@ -91,7 +98,6 @@ def handle_app_error(request:Request,exc:AppError) -> JSONResponse:
 # 缺 text
 # text 类型不对
 # 空字符串不符合 min_length
-@app.exception_handler(RequestValidationError)
 @app.exception_handler(RequestValidationError)
 def handle_validation_error(
     request: Request,
@@ -175,7 +181,7 @@ def version(request:Request)->VersionResponse:
     },
 )
 def extract(request:Request,payload:ExtractRequest) -> ExtractResponse:
-    request_id = get_request_id(request)
+    request_id = request.state.request_id
 
     logger.info(
         "extract endpoint called",
@@ -184,10 +190,15 @@ def extract(request:Request,payload:ExtractRequest) -> ExtractResponse:
             "request_id":request_id,
             "method":request.method,
             "path":request.url.path,
+            "mode": payload.mode,
         },
     )
 
-    result = extract_structured_info(payload.text)
+    if payload.mode == "mock_llm":
+        result = extract_with_mock_llm(
+            payload.text,request_id=request_id)
+    else:
+        result = extract_structured_info(payload.text)
 
     logger.info(
         "extract succeeded",
@@ -196,8 +207,31 @@ def extract(request:Request,payload:ExtractRequest) -> ExtractResponse:
             "request_id":request_id,
             "method":request.method,
             "path":request.url.path,
+            "mode": payload.mode,
         },
     )
     return result
 
+@app.post(
+    "/validate",
+    response_model=ValidateResponse,
+    summary="Validate structured extraction result",
+    description="Check whether a structured extraction result is complete and valid.",
+    responses={
+        422:{"model":ErrorResponse,"description":"请求题校验错误"}
+    }
+)
+def validate(payload:ValidateRequest) -> ValidateResponse:
+    return validate_extraction_result(payload.result)
 
+@app.post(
+    "/summarize",
+    response_model=SummaryResponse,
+summary="Summarize structured extraction result",
+    description="Generate a short natural-language summary from a structured extraction result.",
+    responses={
+        422: {"model": ErrorResponse, "description": "请求体校验错误"},
+    },
+)
+def summarize(payload:SummaryRequest) -> SummaryResponse:
+    return summary_extract_result(payload.result)
