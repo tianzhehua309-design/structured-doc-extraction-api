@@ -18,6 +18,8 @@ class JsonFormatter(logging.Formatter):
             "retryable",
             "method",
             "path",
+            "status_code",
+            "duration_ms",
         ):
             #if hasattr 检查record这个对象身上有没有field这个属性
             if hasattr(record,field):

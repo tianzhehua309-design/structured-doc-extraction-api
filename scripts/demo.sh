@@ -111,4 +111,13 @@ curl -s -X POST "${BASE_URL}/summarize" \
 echo ""
 
 echo ""
+
+echo ""
+echo "=============================="
+echo "9. Extract - Real LLM Mode Without API Key"
+echo "=============================="
+curl -s -X POST "${BASE_URL}/extract" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"这是一个关于 Python 和 FastAPI 的测试文本。","mode":"llm"}'
+echo ""
 echo "Demo completed."
