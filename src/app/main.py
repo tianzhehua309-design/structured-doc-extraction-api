@@ -1,6 +1,6 @@
 import time
 from uuid import uuid4
-from fastapi import FastAPI,Request
+from fastapi import FastAPI,Request,File, Form, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -10,6 +10,7 @@ from src.app.services.extractor import extract_structured_info
 from src.app.services.validator import validate_extraction_result
 from src.app.services.summarizer import summary_extract_result
 from src.app.services.llm_extractor import extract_with_mock_llm,extract_with_real_llm
+from src.app.services.pdf_extractor import extract_text_from_pdf_bytes
 from src.app.schemas import (
     ExtractRequest,
     ErrorResponse,
@@ -40,6 +41,9 @@ def get_request_id(request:Request)->str:
 #等请求处理完后，把X-Request-ID写到响应头里
 #再打一条结束日志
 @app.middleware("http")
+# async def 的意思是：定义一个异步函数
+# Request 不是你自己手动传的，是 FastAPI / Starlette 框架自动传进来的。
+# call_next 可以理解成：当前中间件前半部分处理完了，现在把请求继续交给真正的路由函数。
 async def add_request_id(request: Request, call_next):
     request_id = str(uuid4())
     request.state.request_id = request_id
@@ -75,10 +79,7 @@ async def add_request_id(request: Request, call_next):
 
     return response
 
-
-
-
-#只要项目里抛出 AppError，就统一走这里
+# @app.exception_handler(AppError) 只要项目运行过程中抛出了 AppError 类型的异常，就交给 handle_app_error() 统一处理。
 @app.exception_handler(AppError)
 def handle_app_error(request:Request,exc:AppError) -> JSONResponse:
     request_id = get_request_id(request)
@@ -96,6 +97,7 @@ def handle_app_error(request:Request,exc:AppError) -> JSONResponse:
     )
     return JSONResponse(
         status_code = 400,
+        # exc.to_dict() 把这个 AppError 异常对象转换成一个字典 dict，方便作为 JSON 返回给前端。
         content = exc.to_dict(),
         headers={"X-Request-ID":request_id},
     )
@@ -238,6 +240,63 @@ def extract(request:Request,payload:ExtractRequest) -> ExtractResponse:
             "mode": payload.mode,
         },
     )
+    return result
+
+@app.post("/extract/pdf", response_model=ExtractResponse)
+async def extract_pdf(
+    request: Request,
+    file: UploadFile = File(...),
+    mode: str = Form("llm"),
+) -> ExtractResponse:
+    request_id = request.state.request_id
+
+    filename = file.filename or ""
+
+    if not filename.lower().endswith(".pdf"):
+        raise AppError(
+            code="INVALID_FILE_TYPE",
+            message="只支持上传 PDF 文件",
+            retryable=False,
+        )
+
+    pdf_bytes = await file.read()
+
+    text = extract_text_from_pdf_bytes(pdf_bytes)
+
+    logger.info(
+        "pdf text extracted",
+        extra={
+            "event": "pdf_text_extracted",
+            "request_id": request_id,
+            "pdf_filename": filename,
+            "char_count": len(text),
+        },
+    )
+
+    # 防止 PDF 太长，先限制前 12000 个字符，避免一次性塞太多给模型
+    max_chars = 3000
+    if len(text) > max_chars:
+        text = text[:max_chars]
+
+    if mode == "mock_llm":
+        result = extract_with_mock_llm(
+            text,
+            request_id=request_id,
+        )
+    elif mode == "llm":
+        result = extract_with_real_llm(
+            text,
+            request_id=request_id,
+        )
+    elif mode == "rule":
+        result = extract_structured_info(text)
+    else:
+        raise AppError(
+            code="INVALID_EXTRACT_MODE",
+            message="mode 只支持 rule、mock_llm 或 llm",
+            retryable=False,
+        )
+
     return result
 
 @app.post(

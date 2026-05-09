@@ -70,22 +70,54 @@ class LLMClient:
             headers:dict[str,str],
     )-> dict[str,Any]:
         request_headers = {
+            **headers,
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            **headers,
         }
 
         payload = {
-            "model":self.model,
-            "message":self._buid_messages(text),
-            "temperature":0
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "你是一个结构化信息抽取助手。"
+                        "你必须只返回合法 JSON，不要返回 Markdown，不要返回解释文字。"
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        "请从下面文本中抽取结构化信息，返回 JSON，字段必须包含："
+                        "title, summary, keywords, language, doc_type, char_count, "
+                        "entities, confidence, source, explanation。\n\n"
+                        "字段要求：\n"
+                        "- title: 简短标题\n"
+                        "- summary: 一句话摘要\n"
+                        "- keywords: 字符串数组\n"
+                        "- language: zh 或 en\n"
+                        "- doc_type: technical 或 general\n"
+                        "- char_count: 输入文本字符数\n"
+                        "- entities: 字符串数组\n"
+                        "- confidence: 0 到 1 之间的小数\n"
+                        "- source: 固定为 llm\n"
+                        "- explanation: 简短说明\n\n"
+                        f"文本：{text}"
+                    ),
+                },
+            ],
+            "thinking": {"type": "disabled"},
+            "response_format": {"type": "json_object"},
+            "max_tokens": 512,
+            "temperature": 0,
+            "stream": False,
         }
         try:
             response = httpx.post(
                 f"{self.base_url}/chat/completions",
-                json = payload,
+                json=payload,
                 headers=request_headers,
-                timeout=self.timeout
+                timeout=self.timeout,
             )
             response.raise_for_status()
             data = response.json()
@@ -98,16 +130,25 @@ class LLMClient:
             )
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
+            error_text = exc.response.text
+
+            if status_code == 429:
+                raise AppError(
+                    code="UPSTREAM_RATE_LIMITED",
+                    message=f"上游服务触发限流或额度不足：{error_text}",
+                    retryable=True,
+                )
 
             if status_code >= 500:
                 raise AppError(
                     code="UPSTREAM_SERVER_ERROR",
-                    message=f"上游服务返回异常代码{status_code}",
+                    message=f"上游服务返回异常代码{status_code}: {error_text}",
                     retryable=True,
                 )
+
             raise AppError(
                 code="UPSTREAM_BAD_REQUEST",
-                message= f"上游服务返回异常代码{status_code}",
+                message=f"上游服务返回异常代码{status_code}: {error_text}",
                 retryable=False,
             )
 

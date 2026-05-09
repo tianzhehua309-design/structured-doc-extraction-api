@@ -3,7 +3,13 @@ import logging
 from datetime import datetime,timezone
 
 #把普通日志变成JSON风格输出
+# logging.Formatter 是 Python 官方提供的日志格式化器基类，相当于传进来一个普通日志
 class JsonFormatter(logging.Formatter):
+    # 这里的 record 是什么？
+    # 当你写：logger.info("request completed")
+    # Python logging 内部会自动创建一个对象，叫 LogRecord。
+    # 这个 LogRecord 里面保存了这条日志的全部信息，比如：
+    # 日志级别，logger 名字，日志消息，文件名，行号，异常信息，extra 里的自定义字段
     def format(self,record: logging.LogRecord)->str:
         payload = {
             "timestamp" : datetime.now(timezone.utc).isoformat(),
@@ -21,6 +27,7 @@ class JsonFormatter(logging.Formatter):
             "status_code",
             "duration_ms",
         ):
+            # 看看当前这条日志有没有这些额外字段，如果有，就加到最终 JSON 里。
             #if hasattr 检查record这个对象身上有没有field这个属性
             if hasattr(record,field):
                 #把record上对应字段的值塞进payload字典里
@@ -51,7 +58,7 @@ def get_logger(name:str = "app")->logging.Logger:
     handler = logging.StreamHandler()
     #这个handler输出日志时，使用JsonFormatter
     handler.setFormatter(JsonFormatter())
-    # 把这个输出处理器绑定到logger上
+    # 把 handler 加到 logger 上
     logger.addHandler(handler)
     #不要把这条日志再向上穿给上层logger，防止日志重复输出
     logger.propagate = False

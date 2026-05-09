@@ -2,6 +2,13 @@ from pydantic import BaseModel,Field
 from typing import Any
 
 #请求体
+# BaseModel 来自 Pydantic。
+#它的作用是：自动校验请求数据，自动生成 OpenAPI 文档，自动把 JSON 转成 Python 对象
+#比如用户传：
+# {
+#   "text": 123
+# }
+# FastAPI 会发现 text 应该是 str，于是返回 422 错误。
 class ExtractRequest(BaseModel):
     #=Field表示这个字段是必填字段，并且可以附加说明，示例，限制等信息
     text: str = Field(
@@ -9,6 +16,7 @@ class ExtractRequest(BaseModel):
         examples=["这是一个关于python和FastAPI的测试文本"]
     )
     mode : str = Field(
+        #默认值
         default="rule",
         examples=["rule"],
         description="Extraction mode: rule,mock_llm, or llm."
@@ -27,7 +35,9 @@ class ExtractResponse(BaseModel):
     source: str = Field(...,examples=["rule_based"])
     explanation: str = Field(...,examples=["语言判定为 zh；文档类型判定为 technical。"])
 
+# 这个接口用于验证一份抽取结果是否完整。
 class ValidateRequest(BaseModel):
+    # dict[str, Any]这是一个字典，键是字符串 str，值可以是任意类型 Any
     result: dict[str, Any] = Field(
         ...,
         description="Structured extraction result to validate.",
