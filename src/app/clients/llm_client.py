@@ -29,6 +29,7 @@ class LLMClient:
         self.timeout = timeout
         self.max_retries = max_retries
         self.backoff_seconds = backoff_seconds
+    #extract() 负责 retry
     def extract(self,text:str,request_id:str | None = None) -> dict[str,Any]:
         if not text.strip():
             raise AppError(
@@ -63,7 +64,7 @@ class LLMClient:
             retryable=True,
         )
 
-
+    #_extract_once() 负责单次 HTTP 请求
     def _extract_once(
             self,
             text:str,
@@ -75,37 +76,11 @@ class LLMClient:
             "Content-Type": "application/json",
         }
 
+        # payload 是你发给上游 LLM 的 JSON 数据
+        # 告诉模型：用哪个模型、按什么角色对话、要抽取什么字段、输出什么格式。
         payload = {
             "model": self.model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "你是一个结构化信息抽取助手。"
-                        "你必须只返回合法 JSON，不要返回 Markdown，不要返回解释文字。"
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        "请从下面文本中抽取结构化信息，返回 JSON，字段必须包含："
-                        "title, summary, keywords, language, doc_type, char_count, "
-                        "entities, confidence, source, explanation。\n\n"
-                        "字段要求：\n"
-                        "- title: 简短标题\n"
-                        "- summary: 一句话摘要\n"
-                        "- keywords: 字符串数组\n"
-                        "- language: zh 或 en\n"
-                        "- doc_type: technical 或 general\n"
-                        "- char_count: 输入文本字符数\n"
-                        "- entities: 字符串数组\n"
-                        "- confidence: 0 到 1 之间的小数\n"
-                        "- source: 固定为 llm\n"
-                        "- explanation: 简短说明\n\n"
-                        f"文本：{text}"
-                    ),
-                },
-            ],
+            "messages": self._build_messages(text),
             "thinking": {"type": "disabled"},
             "response_format": {"type": "json_object"},
             "max_tokens": 512,
@@ -171,6 +146,7 @@ class LLMClient:
 
     def _extract_messages_content(self,data: dict[str,Any]) -> str:
         try:
+            # data是llm返回的数据
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError,TypeError):
             raise AppError(
@@ -225,7 +201,7 @@ class LLMClient:
             text = "\n".join(lines).strip()
         return text
 
-    def _buid_messages(self,text:str) -> list[dict[str,Any]]:
+    def _build_messages(self,text:str) -> list[dict[str,Any]]:
         return[
             {
                 "role":"system",
